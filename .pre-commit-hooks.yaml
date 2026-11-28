@@ -1,0 +1,6 @@
+- id: docker-hardener
+  name: docker-hardener
+  description: Lint Dockerfiles for security problems
+  entry: docker-hardener lint --fail-on high
+  language: golang
+  files: (^|/)((Docker|Container)file[^/]*|[^/]*\.(Docker|Container)file)$

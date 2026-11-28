@@ -1,0 +1,15 @@
+FROM golang:1.23 AS build
+WORKDIR /src
+COPY . .
+RUN go build -o /out/app ./cmd/app
+
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install --no-install-recommends -y ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=build /out/app /usr/local/bin/app
+USER root
+
+# Drop root: run as an unprivileged user
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+USER app
+ENTRYPOINT ["/usr/local/bin/app"]

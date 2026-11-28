@@ -1,0 +1,28 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": "python:3.9",
+  "ArtifactType": "container_image",
+  "Results": [
+    {
+      "Target": "python:3.9 (debian 12.5)",
+      "Class": "os-pkgs",
+      "Type": "debian",
+      "Vulnerabilities": [
+        {"VulnerabilityID": "CVE-2024-0001", "PkgName": "libssl3", "InstalledVersion": "3.0.11-1", "FixedVersion": "3.0.13-1", "Severity": "HIGH", "Title": "openssl: example high"},
+        {"VulnerabilityID": "CVE-2024-0002", "PkgName": "zlib1g", "InstalledVersion": "1.2.13", "FixedVersion": "", "Severity": "CRITICAL", "Title": "zlib: example critical, no fix"},
+        {"VulnerabilityID": "CVE-2024-0003", "PkgName": "libc6", "InstalledVersion": "2.36-9", "FixedVersion": "2.36-9+deb12u7", "Severity": "CRITICAL", "Title": "glibc: example critical"},
+        {"VulnerabilityID": "CVE-2024-0004", "PkgName": "bash", "InstalledVersion": "5.2.15", "FixedVersion": "", "Severity": "LOW", "Title": "bash: example low"}
+      ]
+    },
+    {
+      "Target": "Python",
+      "Class": "lang-pkgs",
+      "Type": "python-pkg",
+      "Vulnerabilities": [
+        {"VulnerabilityID": "CVE-2024-0005", "PkgName": "setuptools", "InstalledVersion": "58.1.0", "FixedVersion": "70.0.0", "Severity": "MEDIUM", "Title": "setuptools: example medium"},
+        {"VulnerabilityID": "CVE-2024-0001", "PkgName": "libssl3", "InstalledVersion": "3.0.11-1", "FixedVersion": "3.0.13-1", "Severity": "HIGH", "Title": "duplicate across targets"}
+      ]
+    },
+    {"Target": "app/requirements.txt", "Class": "lang-pkgs", "Type": "pip"}
+  ]
+}
