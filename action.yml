@@ -1,0 +1,64 @@
+name: docker-hardener
+description: Lint Dockerfiles for security problems, annotate the PR and fail on risky findings
+author: mella7
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Dockerfiles or directories to scan, separated by spaces
+    default: Dockerfile
+  fail-on:
+    description: Fail when a finding is at or above this severity (info, low, medium, high, critical, none)
+    default: high
+  min-score:
+    description: Fail when a Dockerfile scores below this (0-100)
+    default: "0"
+  ignore:
+    description: Comma separated rule IDs to skip
+    default: ""
+  sarif-file:
+    description: Also write a SARIF report to this path, for github/codeql-action/upload-sarif
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version: "1.24"
+        cache: false
+
+    - name: Build docker-hardener
+      shell: bash
+      run: go build -C "$GITHUB_ACTION_PATH" -trimpath -o "$RUNNER_TEMP/docker-hardener" ./cmd/docker-hardener
+
+    # Inputs go through env vars, never straight into the script, so a
+    # crafted input cannot inject shell commands.
+    - name: Lint
+      shell: bash
+      env:
+        DH_PATHS: ${{ inputs.path }}
+        DH_FAIL_ON: ${{ inputs.fail-on }}
+        DH_MIN_SCORE: ${{ inputs.min-score }}
+        DH_IGNORE: ${{ inputs.ignore }}
+        DH_SARIF: ${{ inputs.sarif-file }}
+      run: |
+        set -euo pipefail
+        read -r -a paths <<< "$DH_PATHS"
+        bin="$RUNNER_TEMP/docker-hardener"
+
+        if [ -n "$DH_SARIF" ]; then
+          "$bin" lint "${paths[@]}" --format sarif -o "$DH_SARIF" --fail-on none --ignore "$DH_IGNORE"
+        fi
+
+        {
+          echo '### docker-hardener'
+          echo '```'
+          "$bin" lint "${paths[@]}" --no-color --fail-on none --ignore "$DH_IGNORE"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        "$bin" lint "${paths[@]}" --format github \
+          --fail-on "$DH_FAIL_ON" --min-score "$DH_MIN_SCORE" --ignore "$DH_IGNORE"

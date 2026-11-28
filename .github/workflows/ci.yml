@@ -1,0 +1,70 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
+      - run: go vet ./...
+      - run: go test -race -coverprofile=coverage.out ./...
+      - run: go tool cover -func=coverage.out | tail -1
+      - name: docs/RULES.md matches the code
+        run: go run ./cmd/docker-hardener rules --format markdown | diff -u docs/RULES.md -
+
+  golangci-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+
+  dogfood:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to code scanning
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint our own Dockerfile with our own action
+        uses: ./
+        with:
+          path: Dockerfile
+          fail-on: low
+          sarif-file: docker-hardener.sarif
+
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && github.event_name == 'push'
+        with:
+          sarif_file: docker-hardener.sarif
+          category: docker-hardener
+
+      - name: The insecure example has to fail
+        run: |
+          if go run ./cmd/docker-hardener lint examples/insecure.Dockerfile >/dev/null; then
+            echo "expected findings in examples/insecure.Dockerfile"; exit 1
+          fi
+
+      - name: Build the image and run it against this repo
+        run: |
+          docker build -t docker-hardener:ci .
+          docker run --rm -v "$PWD:/work:ro" docker-hardener:ci lint Dockerfile --fail-on low
