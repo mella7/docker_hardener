@@ -175,7 +175,13 @@ func checkHardcodedCredentials(c *checkCtx) {
 		}
 		for _, p := range credentialPatterns {
 			if m := p.re.FindString(in.Original); m != "" {
-				c.report(in, fmt.Sprintf("hard-coded %s (%s)", p.kind, redact(m)), nil)
+				shown := redact(m)
+				if p.kind == "password in URL" {
+					// keep scheme, user and host so it can be found: https://deploy:****@
+					user := m[:strings.LastIndex(m[:len(m)-1], ":")+1]
+					shown = user + "****@"
+				}
+				c.report(in, fmt.Sprintf("hard-coded %s (%s)", p.kind, shown), nil)
 				break
 			}
 		}

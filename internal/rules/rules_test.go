@@ -265,6 +265,36 @@ var cases = []struct {
 		dontWant: []string{"DH502", "DH101"},
 	},
 	{
+		name: "ssh server installed",
+		src:  "FROM debian:12\nRUN apt-get install -y --no-install-recommends openssh-server=1:9.2p1-2 && rm -rf /var/lib/apt/lists/*\nUSER app\n",
+		want: []string{"DH104"},
+	},
+	{
+		name:     "ssh client is fine",
+		src:      "FROM alpine:3.20\nRUN apk add --no-cache openssh-client\nUSER app\n",
+		dontWant: []string{"DH104"},
+	},
+	{
+		name: "shell form CMD",
+		src:  "FROM debian:12\nCMD python app.py\n",
+		want: []string{"DH503"},
+	},
+	{
+		name:     "exec form and exec in shell form are fine",
+		src:      "FROM debian:12\nENTRYPOINT [\"/app\"]\nCMD exec gunicorn app:app\n",
+		dontWant: []string{"DH503"},
+	},
+	{
+		name:     "only the last CMD counts",
+		src:      "FROM debian:12\nCMD bash\nCMD [\"app\"]\n",
+		dontWant: []string{"DH503"},
+	},
+	{
+		name:     "build stages do not matter for CMD",
+		src:      "FROM debian:12 AS build\nCMD make\nFROM debian:12\nCMD [\"app\"]\n",
+		dontWant: []string{"DH503"},
+	},
+	{
 		name:     "inline ignore",
 		src:      "FROM debian:12\n# hardener:ignore DH404 -- split on purpose\nRUN apt-get update\n",
 		dontWant: []string{"DH404"},
@@ -331,6 +361,20 @@ func TestRuleMetadata(t *testing.T) {
 	}
 }
 
+func TestRedaction(t *testing.T) {
+	fs := lint(t, "FROM alpine:3.20\nRUN git clone https://deploy:hunter2@git.example.com/x.git\nRUN echo ghp_abcdefghijklmnopqrstuvwxyz0123456789AB\n")
+	var msgs []string
+	for _, f := range fs {
+		if f.RuleID == "DH303" {
+			msgs = append(msgs, f.Message)
+		}
+	}
+	joined := strings.Join(msgs, "\n")
+	if !strings.Contains(joined, "https://deploy:****@") || strings.Contains(joined, "hunter2") || strings.Contains(joined, "abcdefgh") {
+		t.Errorf("secrets not redacted properly:\n%s", joined)
+	}
+}
+
 func TestScore(t *testing.T) {
 	if s, g := Score(nil); s != 100 || g != "A" {
 		t.Errorf("empty = %d %s", s, g)
@@ -351,4 +395,26 @@ func keys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func TestCreatedUser(t *testing.T) {
+	cases := map[string]string{
+		"useradd -r -u 1001 -g app appuser":               "appuser",
+		"useradd -ms /bin/bash dev":                       "dev",
+		"adduser -D -u 1000 -G www www":                   "www",
+		"adduser --system --group --home /srv svc":        "svc",
+		"adduser app staff":                               "app",
+		"groupadd -r app && useradd --uid=1000 -g app me": "me",
+		"useradd $USERNAME":                               "",
+		"echo no user here":                               "",
+	}
+	for script, want := range cases {
+		f, err := dockerfile.Parse("Dockerfile", []byte("FROM debian:12\nRUN "+script+"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := createdUser(f, f.FinalStage()); got != want {
+			t.Errorf("%q: got %q, want %q", script, got, want)
+		}
+	}
 }

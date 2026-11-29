@@ -1,0 +1,14 @@
+FROM node:20
+WORKDIR /usr/src/app
+
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+COPY . .
+RUN apt-get update && apt-get install --no-install-recommends -y imagemagick && rm -rf /var/lib/apt/lists/*
+
+# docker-hardener: run as an unprivileged user (DH101)
+USER node
+
+EXPOSE 3000
+CMD ["npm", "start"]

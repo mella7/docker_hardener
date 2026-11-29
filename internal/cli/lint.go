@@ -21,6 +21,7 @@ func (a *App) lint(args []string) (int, error) {
 	contextDir := fs.String("context", "", "build context directory, used to find .dockerignore (default: the Dockerfile's directory)")
 	output := fs.String("output", "", "write the report to a file instead of stdout")
 	fs.StringVar(output, "o", "", "shorthand for --output")
+	minSev := fs.String("min-severity", "info", "hide findings below this severity (the score still counts them)")
 	noColor := fs.Bool("no-color", false, "disable colours (NO_COLOR is honoured too)")
 
 	paths, err := parse(fs, args)
@@ -31,6 +32,10 @@ func (a *App) lint(args []string) (int, error) {
 	if err != nil {
 		return ExitError, err
 	}
+	hideBelow, _, err := rules.ParseSeverity(*minSev)
+	if err != nil {
+		return ExitError, err
+	}
 	files, err := expandPaths(paths)
 	if err != nil {
 		return ExitError, err
@@ -38,6 +43,15 @@ func (a *App) lint(args []string) (int, error) {
 
 	opts := rules.Options{Disabled: splitList(*ignore), ContextDir: *contextDir}
 	results := lintFiles(files, opts)
+	for i := range results {
+		kept := results[i].Findings[:0]
+		for _, f := range results[i].Findings {
+			if f.Severity >= hideBelow {
+				kept = append(kept, f)
+			}
+		}
+		results[i].Findings = kept
+	}
 
 	if *output != "" {
 		var buf bytes.Buffer

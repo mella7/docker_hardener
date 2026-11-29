@@ -7,7 +7,7 @@
 | [DH101](#dh101) | `root-user` | high | 4.1 | yes | Container runs as root |
 | [DH102](#dh102) | `sudo` | medium |  |  | sudo used or installed |
 | [DH103](#dh103) | `world-writable` | medium |  |  | World-writable permissions |
-| [DH104](#dh104) | `ssh-exposed` | medium |  |  | SSH port exposed |
+| [DH104](#dh104) | `ssh-server` | medium |  |  | SSH server installed or exposed |
 | [DH201](#dh201) | `latest-tag` | medium | 4.2 |  | Base image uses latest or no tag |
 | [DH202](#dh202) | `no-digest-pin` | info | 4.2 |  | Base image not pinned by digest |
 | [DH203](#dh203) | `add-remote-url` | high | 4.9 |  | ADD fetches a URL without a checksum |
@@ -26,6 +26,7 @@
 | [DH406](#dh406) | `pip-cache` | low |  | yes | pip install without --no-cache-dir |
 | [DH501](#dh501) | `no-healthcheck` | low | 4.6 |  | No HEALTHCHECK |
 | [DH502](#dh502) | `missing-pipefail` | low |  | yes | Pipe without pipefail |
+| [DH503](#dh503) | `shell-form-cmd` | low |  | yes | CMD or ENTRYPOINT in shell form |
 
 ## Privileges
 
@@ -57,11 +58,11 @@ chmod 777 (or o+w) lets any user in the container modify those files, which turn
 
 ### DH104
 
-**SSH port exposed** (`ssh-exposed`, medium)
+**SSH server installed or exposed** (`ssh-server`, medium)
 
 Running sshd in a container means keys or passwords to manage and one more network service to attack. Use docker exec / kubectl exec instead.
 
-**Fix:** Remove EXPOSE 22 and the SSH server.
+**Fix:** Remove EXPOSE 22 and the SSH server package. openssh-client is fine if a build step needs git over SSH.
 
 ## Supply Chain
 
@@ -246,5 +247,15 @@ CIS Docker Benchmark 4.6.
 By default a RUN with a pipe only fails if the last command fails. curl https://... | tar xz succeeds even when the download returned an error page.
 
 **Fix:** Add SHELL ["/bin/bash", "-o", "pipefail", "-c"] (or /bin/ash on Alpine) after FROM, or start the RUN with set -o pipefail.
+
+auto-fixable with `docker-hardener fix`.
+
+### DH503
+
+**CMD or ENTRYPOINT in shell form** (`shell-form-cmd`, low)
+
+In shell form the command runs under /bin/sh -c, so the shell is PID 1. It does not forward SIGTERM, which means docker stop and Kubernetes wait out the grace period and then SIGKILL the app: no graceful shutdown, dropped requests, unflushed writes.
+
+**Fix:** Use exec form: CMD ["python", "app.py"]. If the command needs shell features, put them in a script that ends with exec so the app replaces the shell.
 
 auto-fixable with `docker-hardener fix`.

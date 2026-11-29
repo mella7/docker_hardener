@@ -6,40 +6,14 @@
 
 A security linter for Dockerfiles that also fixes what it finds.
 
-`docker-hardener` reads a Dockerfile, checks it against 22 rules (root
+`docker-hardener` reads a Dockerfile, checks it against 23 rules (root
 containers, secrets in `ENV` and build args, `curl | sh`, disabled TLS checks,
 unpinned base images and more), gives it a 0-100 hardening score, and rewrites
 the parts that can be fixed without guessing. It ships as one static binary
 with no dependencies outside the Go standard library, and plugs into CI through
-SARIF, GitHub annotations or a ready-made GitHub Action.
+SARIF, GitHub annotations, a markdown report or a ready-made GitHub Action.
 
-```console
-$ docker-hardener lint examples/insecure.Dockerfile
-examples/insecure.Dockerfile
-
-     2 | FROM python:latest
-         HIGH     DH101  final stage runs as root: there is no USER instruction  [fixable]
-         MEDIUM   DH201  base image "python:latest" uses the :latest tag
-         LOW      DH501  final image has no HEALTHCHECK
-         INFO     DH202  base image "python:latest" is not pinned by digest
-
-     5 | ENV DATABASE_PASSWORD=changeme123
-         CRITICAL DH301  ENV DATABASE_PASSWORD holds a literal secret value
-
-     6 | ARG GITHUB_TOKEN
-         HIGH     DH305  ARG GITHUB_TOKEN: build args are visible in image history
-
-    14 | RUN curl -sSL https://install.example.com/setup.sh | bash
-         HIGH     DH204  pipes curl output straight into bash
-         LOW      DH502  RUN uses a pipe but a failure on the left side would be ignored  [fixable]
-
-    20 | COPY config/.env /app/.env
-         HIGH     DH302  copies config/.env into the image
-  ...
-
-  19 findings: 1 critical, 4 high, 8 medium, 5 low, 1 info - 7 auto-fixable, run `docker-hardener fix`
-  Hardening score: 12/100 (F)
-```
+![docker-hardener lint](docs/demo-lint.svg)
 
 ## Install
 
@@ -68,75 +42,39 @@ docker-hardener lint Dockerfile --format json
 docker-hardener lint . --format sarif -o docker-hardener.sarif
 docker-hardener lint Dockerfile --fail-on critical --min-score 80
 docker-hardener lint Dockerfile --ignore DH202,DH501
+docker-hardener lint Dockerfile --min-severity medium   # hide low/info (the score still counts them)
 cat Dockerfile | docker-hardener lint -
 ```
 
 Formats: `text` (default), `json`, `sarif` (GitHub code scanning, GitLab,
-DefectDojo...) and `github` (workflow annotations that show up on the PR diff).
+DefectDojo...), `github` (workflow annotations that show up on the PR diff) and
+`markdown` (a table sorted worst first, for PR comments and job summaries).
 
 ### fix
 
 `fix` prints a unified diff by default and changes nothing. Add `--write` to
 apply it.
 
-```console
-$ docker-hardener fix examples/insecure.Dockerfile
---- a/examples/insecure.Dockerfile
-+++ b/examples/insecure.Dockerfile
-@@ -1,5 +1,6 @@
- # A deliberately bad Dockerfile, used in the README and in CI.
- FROM python:latest
-+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-
- ENV APP_HOME=/app
- ENV DATABASE_PASSWORD=changeme123
-@@ -8,18 +9,23 @@
- WORKDIR $APP_HOME
-
- RUN apt-get update
--RUN apt-get install -y curl git gcc libpq-dev sudo
-+RUN apt-get install --no-install-recommends -y curl git gcc libpq-dev sudo && rm -rf /var/lib/apt/lists/*
-
- # vendor installer
- RUN curl -sSL https://install.example.com/setup.sh | bash
-
--ADD requirements.txt .
--RUN pip install -r requirements.txt
-+COPY requirements.txt .
-+RUN pip install --no-cache-dir -r requirements.txt
-
--ADD . .
-+COPY . .
- COPY config/.env /app/.env
-
- RUN chmod -R 777 /app
-
-+# Drop root: run as an unprivileged user
-+RUN groupadd --system --gid 10001 app \
-+    && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
-+USER app
-+
- EXPOSE 8000 22
- CMD ["python", "app.py"]
-examples/insecure.Dockerfile: Would apply 7 fixes. Score 12 (F) -> 20 (F)
-12 findings left to fix by hand:
-  critical line 6    DH301  ENV DATABASE_PASSWORD holds a literal secret value
-  high     line 15   DH204  pipes curl output straight into bash
-  ...
-Run again with --write to apply.
-```
+![docker-hardener fix](docs/demo-fix.svg)
 
 Some details on how the fixes behave:
 
 - Only the lines a fix touches change. Comments, blank lines, indentation and
-  the continuation style of the file stay as they were (including
-  `# escape=` backtick files).
+  the file's continuation style (`foo && \` or `\ && foo`, backslash or
+  backtick escape) stay as they were. Added lines carry a
+  `# docker-hardener: ... (DH101)` comment so a reviewer knows where they came from.
 - Fixes are picked per base image. The non-root user is created with
   `useradd` on Debian/Ubuntu/RHEL-family images, `adduser` on Alpine, and
   switched to the existing `node`, `$APP_UID` or `nonroot` user on Node, .NET
-  and distroless images. Official server images like `nginx` or `postgres`
-  get a finding but no fix, because they drop privileges in their entrypoint
-  and a blind `USER` would break them.
+  and distroless images, and `ContainerUser` on Windows. If the Dockerfile
+  already creates a user with `useradd`/`adduser` but never switches to it,
+  the fix just adds `USER <that user>`. Official server images like `nginx` or
+  `postgres` get a finding but no fix, because they need root to start (port
+  80, cache dirs) and drop privileges themselves, so a blind `USER` would
+  break them.
+- Shell-form `CMD`/`ENTRYPOINT` is only converted to exec form when the
+  command has no shell syntax (`$VAR`, pipes, quotes, globs...). Otherwise it
+  is reported for a human to handle.
 - Hygiene rules (apt/apk/pip caches) only look at stages that end up in the
   final image. Caches in a builder stage do not matter.
 - Running `fix` twice gives the same result as running it once. The test
@@ -175,11 +113,11 @@ docker-hardener rules DH101     # explain one rule (ID or name)
 
 | Category | Rules |
 |----------|-------|
-| Privileges | `DH101` root user, `DH102` sudo, `DH103` world-writable files, `DH104` SSH exposed |
+| Privileges | `DH101` root user, `DH102` sudo, `DH103` world-writable files, `DH104` SSH server installed or exposed |
 | Supply chain | `DH201` latest/no tag, `DH202` no digest pin, `DH203` `ADD <url>` without checksum, `DH204` `curl \| sh`, `DH205` TLS or signature checks disabled |
 | Secrets | `DH301` secret in `ENV`, `DH302` key or credential file copied, `DH303` hard-coded token or key, `DH304` `COPY .` without `.dockerignore`, `DH305` secret build arg |
 | Attack surface | `DH401` `ADD` for local files, `DH402` apt recommends, `DH403` package cache, `DH404` `apt-get update` alone, `DH405` apk cache, `DH406` pip cache |
-| Runtime | `DH501` no `HEALTHCHECK`, `DH502` pipes without `pipefail` |
+| Runtime | `DH501` no `HEALTHCHECK`, `DH502` pipes without `pipefail`, `DH503` shell-form `CMD`/`ENTRYPOINT` |
 
 Every rule, with the reasoning behind it, the fix and its
 [CIS Docker Benchmark](https://www.cisecurity.org/benchmark/docker) mapping,
@@ -231,7 +169,7 @@ steps:
       sarif_file: docker-hardener.sarif
 ```
 
-Findings show up as annotations on the pull request, the text report goes into
+Findings show up as annotations on the pull request, a markdown report goes into
 the job summary, and with the SARIF upload they also land in the repository's
 Security tab. The action passes its inputs through environment variables, not
 string interpolation, so a crafted input cannot inject shell commands.
@@ -278,8 +216,10 @@ internal/dockerfile     parser: continuations, heredocs, escape directive, flags
 internal/rules          the rules, a small shell tokenizer, base image detection, scoring
 internal/fixer          applies fixes as line edits on the original text
 internal/diff           unified diff (LCS based)
-internal/report         text, JSON, SARIF 2.1.0, GitHub annotations
+internal/report         text, JSON, SARIF 2.1.0, GitHub annotations, markdown
 internal/scan           Trivy runner and summary
+hack/termsvg            turns coloured terminal output into the README screenshots
+examples/               insecure, hardened and node-app Dockerfiles
 ```
 
 The parser keeps the exact source text and line range of every instruction.
@@ -306,11 +246,18 @@ make lint     # golangci-lint
 make docs     # regenerate docs/RULES.md
 make golden   # refresh fixer golden files after an intended change
 make demo     # lint and fix the insecure example
+make demo-svg # regenerate docs/demo-*.svg from real output
 ```
 
 Adding a rule: write it in the matching `internal/rules/rules_*.go` file, add
 cases to `rules_test.go` (one that must fire, one that must not), and if it has
 a fix, add a Dockerfile to `internal/fixer/testdata` and run `make golden`.
+
+## Security
+
+Found a way to make docker-hardener itself crash, hang or write where it
+should not? See [SECURITY.md](SECURITY.md). Wrong or missing findings are
+normal bugs: open an issue with the smallest Dockerfile that shows it.
 
 ## License
 

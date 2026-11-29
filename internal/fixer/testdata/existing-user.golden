@@ -1,0 +1,8 @@
+FROM python:3.12-slim
+RUN useradd --create-home --uid 1001 appuser
+WORKDIR /home/appuser
+COPY . .
+
+# docker-hardener: run as an unprivileged user (DH101)
+USER appuser
+CMD ["gunicorn", "app:app", "--bind", "0.0.0.0:8000"]

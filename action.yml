@@ -53,12 +53,7 @@ runs:
           "$bin" lint "${paths[@]}" --format sarif -o "$DH_SARIF" --fail-on none --ignore "$DH_IGNORE"
         fi
 
-        {
-          echo '### docker-hardener'
-          echo '```'
-          "$bin" lint "${paths[@]}" --no-color --fail-on none --ignore "$DH_IGNORE"
-          echo '```'
-        } >> "$GITHUB_STEP_SUMMARY"
+        "$bin" lint "${paths[@]}" --format markdown --fail-on none --ignore "$DH_IGNORE" >> "$GITHUB_STEP_SUMMARY"
 
         "$bin" lint "${paths[@]}" --format github \
           --fail-on "$DH_FAIL_ON" --min-score "$DH_MIN_SCORE" --ignore "$DH_IGNORE"

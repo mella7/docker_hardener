@@ -38,11 +38,11 @@ func init() {
 		check:       checkWorldWritable,
 	})
 	register(&Rule{
-		ID: "DH104", Name: "ssh-exposed", Category: "privileges", Severity: Medium,
-		Title: "SSH port exposed",
+		ID: "DH104", Name: "ssh-server", Category: "privileges", Severity: Medium,
+		Title: "SSH server installed or exposed",
 		Description: "Running sshd in a container means keys or passwords to manage and one more " +
 			"network service to attack. Use docker exec / kubectl exec instead.",
-		Remediation: "Remove EXPOSE 22 and the SSH server.",
+		Remediation: "Remove EXPOSE 22 and the SSH server package. openssh-client is fine if a build step needs git over SSH.",
 		check:       checkSSH,
 	})
 }
@@ -94,6 +94,9 @@ func checkRootUser(c *checkCtx) {
 	}
 
 	lines := nonRootLines(fam)
+	if name := createdUser(c.f, final); name != "" {
+		lines = []string{"USER " + name} // the Dockerfile already makes one, just switch to it
+	}
 	for i, l := range lines {
 		if strings.HasSuffix(l, " \\") {
 			lines[i] = l[:len(l)-1] + string(c.f.Escape)
@@ -109,7 +112,7 @@ func checkRootUser(c *checkCtx) {
 	}
 	c.report(at, msg, func(e Editor) {
 		if e.Once("DH101") {
-			e.InsertAfter(after, append([]string{"", "# Drop root: run as an unprivileged user"}, lines...)...)
+			e.InsertAfter(after, append([]string{"", "# docker-hardener: run as an unprivileged user (DH101)"}, lines...)...)
 		}
 	})
 }
@@ -165,6 +168,8 @@ func checkWorldWritable(c *checkCtx) {
 	}
 }
 
+var sshServers = set("openssh-server", "openssh", "dropbear")
+
 func checkSSH(c *checkCtx) {
 	for _, in := range c.all("EXPOSE") {
 		for _, w := range in.Words() {
@@ -173,4 +178,79 @@ func checkSSH(c *checkCtx) {
 			}
 		}
 	}
+	for _, in := range c.runs(true) {
+	cmds:
+		for _, cmd := range Commands(in.Script()) {
+			if !isPackageManager(cmd.Name) || !installsRe.MatchString(cmd.Sub()) {
+				continue
+			}
+			for _, a := range cmd.Args {
+				pkg, _, _ := strings.Cut(a, "=") // apt pins: openssh-server=1:9.2p1-2
+				if sshServers[pkg] {
+					c.report(in, fmt.Sprintf("installs an SSH server (%s)", a), nil)
+					break cmds
+				}
+			}
+		}
+	}
+}
+
+var (
+	userValueFlags = set("-b", "-c", "-d", "-e", "-f", "-g", "-G", "-h", "-k", "-K", "-p", "-P", "-R", "-s", "-u", "-Z",
+		"--base-dir", "--comment", "--home-dir", "--home", "--expiredate", "--inactive", "--gid", "--groups",
+		"--skel", "--key", "--password", "--root", "--prefix", "--shell", "--uid", "--selinux-user",
+		"--ingroup", "--gecos", "--firstuid", "--lastuid", "--firstgid", "--lastgid", "--conf")
+	shortCluster = regexp.MustCompile(`^-[a-zA-Z]{2,}$`)
+)
+
+// createdUser returns the name of a user created with useradd or adduser in
+// the stage or its parents, or "" if there is none.
+func createdUser(f *dockerfile.File, s *dockerfile.Stage) string {
+	for _, st := range f.Chain(s) {
+		for i := len(st.Instructions) - 1; i >= 0; i-- {
+			in := st.Instructions[i]
+			if in.Cmd != "RUN" {
+				continue
+			}
+			cmds := Commands(in.Script())
+			for j := len(cmds) - 1; j >= 0; j-- {
+				if name := userFromCommand(cmds[j]); name != "" {
+					return name
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func userFromCommand(c Command) string {
+	if c.Name != "useradd" && c.Name != "adduser" {
+		return ""
+	}
+	var pos []string
+	for i := 0; i < len(c.Args); i++ {
+		a := c.Args[i]
+		switch {
+		case userValueFlags[a]:
+			i++ // skip the flag's value
+		case shortCluster.MatchString(a):
+			if userValueFlags["-"+a[len(a)-1:]] {
+				i++ // e.g. -ms /bin/bash: the last letter takes a value
+			}
+		case strings.HasPrefix(a, "-"):
+		default:
+			pos = append(pos, a)
+		}
+	}
+	if len(pos) == 0 {
+		return ""
+	}
+	name := pos[len(pos)-1] // useradd [options] NAME
+	if c.Name == "adduser" {
+		name = pos[0] // Debian: adduser USER [GROUP]
+	}
+	if strings.ContainsAny(name, "$`") || isRootUser(name) {
+		return ""
+	}
+	return name
 }

@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"encoding/json"
 	"fmt"
 	"path"
 	"regexp"
@@ -30,6 +31,17 @@ func init() {
 			"after FROM, or start the RUN with set -o pipefail.",
 		AutoFix: true,
 		check:   checkPipefail,
+	})
+	register(&Rule{
+		ID: "DH503", Name: "shell-form-cmd", Category: "runtime", Severity: Low,
+		Title: "CMD or ENTRYPOINT in shell form",
+		Description: "In shell form the command runs under /bin/sh -c, so the shell is PID 1. It does not " +
+			"forward SIGTERM, which means docker stop and Kubernetes wait out the grace period and then " +
+			"SIGKILL the app: no graceful shutdown, dropped requests, unflushed writes.",
+		Remediation: "Use exec form: CMD [\"python\", \"app.py\"]. If the command needs shell features, " +
+			"put them in a script that ends with exec so the app replaces the shell.",
+		AutoFix: true,
+		check:   checkShellForm,
 	})
 }
 
@@ -107,4 +119,54 @@ func posixShell(in *dockerfile.Instruction) bool {
 		return true
 	}
 	return false
+}
+
+// Characters that only mean something to a shell. A command containing any
+// of them cannot be converted to exec form mechanically.
+const shellMeta = "$|&;<>*?`\"'(){}[]~\\\n#"
+
+func checkShellForm(c *checkCtx) {
+	final := c.f.FinalStage()
+	if imageFamily(c.f.RootImage(final)) == famWindows {
+		return
+	}
+	for _, st := range c.f.Chain(final) {
+		for _, in := range st.Instructions {
+			if in.Cmd == "SHELL" && !posixShell(in) {
+				return // a custom shell changes what shell form means
+			}
+		}
+	}
+	// Only the last CMD and ENTRYPOINT of the stage take effect.
+	last := map[string]*dockerfile.Instruction{}
+	for _, in := range final.Instructions {
+		if in.Cmd == "CMD" || in.Cmd == "ENTRYPOINT" {
+			last[in.Cmd] = in
+		}
+	}
+	for _, cmd := range []string{"ENTRYPOINT", "CMD"} {
+		in := last[cmd]
+		if in == nil || in.IsJSON || strings.TrimSpace(in.Value) == "" {
+			continue
+		}
+		words := strings.Fields(in.Value)
+		if words[0] == "exec" {
+			continue // the shell replaces itself, the app is PID 1
+		}
+		var fix func(Editor)
+		if in.StartLine == in.EndLine && !strings.ContainsAny(in.Value, shellMeta) && !assignRe.MatchString(words[0]) {
+			fix = func(e Editor) {
+				e.Transform(in, func(s string) string {
+					quoted := make([]string, len(words))
+					for i, w := range words {
+						b, _ := json.Marshal(w)
+						quoted[i] = string(b)
+					}
+					kw := strings.Fields(s)[0] // keep the original keyword case
+					return kw + " [" + strings.Join(quoted, ", ") + "]"
+				})
+			}
+		}
+		c.report(in, fmt.Sprintf("%s uses shell form, so SIGTERM never reaches the app", in.Cmd), fix)
+	}
 }

@@ -6,15 +6,15 @@ WORKDIR /app
 RUN apt-get update && \
     apt-get install --no-install-recommends -y \
         build-essential \
-        libpq-dev \
-        && rm -rf /var/lib/apt/lists/*
+        libpq-dev && \
+        rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Drop root: run as an unprivileged user
+# docker-hardener: run as an unprivileged user (DH101)
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 USER app

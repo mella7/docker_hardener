@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="803" height="558" viewBox="0 0 803 558">
+<rect width="803" height="558" rx="10" fill="#1e222a"/>
+<circle cx="20" cy="18" r="6" fill="#ff5f56"/><circle cx="40" cy="18" r="6" fill="#ffbd2e"/><circle cx="60" cy="18" r="6" fill="#27c93f"/>
+<text x="401" y="22" text-anchor="middle" fill="#7b8494" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12">docker-hardener lint examples/insecure/Dockerfile --min-severity high</text>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="14" xml:space="preserve">
+<text x="18" y="60"><tspan fill="#89ca78" font-weight="bold">$ </tspan><tspan fill="#d7dae0" font-weight="bold">docker-hardener lint examples/insecure/Dockerfile --min-severity high</tspan></text>
+<text x="18" y="79"><tspan fill="#d7dae0" font-weight="bold">examples/insecure/Dockerfile</tspan></text>
+<text x="18" y="98"></text>
+<text x="18" y="117"><tspan fill="#d7dae0">  </tspan><tspan fill="#d7dae0" fill-opacity="0.55">   3 |</tspan><tspan fill="#d7dae0"> FROM python:latest</tspan></text>
+<text x="18" y="136"><tspan fill="#d7dae0">         </tspan><tspan fill="#ef596f" font-weight="bold">HIGH    </tspan><tspan fill="#d7dae0"> </tspan><tspan fill="#d7dae0" font-weight="bold">DH101</tspan><tspan fill="#d7dae0">  final stage runs as root: there is no USER instruction  </tspan><tspan fill="#89ca78">[fixable]</tspan></text>
+<text x="18" y="155"></text>
+<text x="18" y="174"><tspan fill="#d7dae0">  </tspan><tspan fill="#d7dae0" fill-opacity="0.55">   5 |</tspan><tspan fill="#d7dae0"> ENV DB_PASSWORD=supersecret123</tspan></text>
+<text x="18" y="193"><tspan fill="#d7dae0">         </tspan><tspan fill="#d55fde" font-weight="bold">CRITICAL</tspan><tspan fill="#d7dae0"> </tspan><tspan fill="#d7dae0" font-weight="bold">DH301</tspan><tspan fill="#d7dae0">  ENV DB_PASSWORD holds a literal secret value</tspan></text>
+<text x="18" y="212"></text>
+<text x="18" y="231"><tspan fill="#d7dae0">  </tspan><tspan fill="#d7dae0" fill-opacity="0.55">   6 |</tspan><tspan fill="#d7dae0"> ARG GITHUB_TOKEN</tspan></text>
+<text x="18" y="250"><tspan fill="#d7dae0">         </tspan><tspan fill="#ef596f" font-weight="bold">HIGH    </tspan><tspan fill="#d7dae0"> </tspan><tspan fill="#d7dae0" font-weight="bold">DH305</tspan><tspan fill="#d7dae0">  ARG GITHUB_TOKEN: build args are visible in image history</tspan></text>
+<text x="18" y="269"></text>
+<text x="18" y="288"><tspan fill="#d7dae0">  </tspan><tspan fill="#d7dae0" fill-opacity="0.55">  10 |</tspan><tspan fill="#d7dae0"> COPY config/.env /app/.env</tspan></text>
+<text x="18" y="307"><tspan fill="#d7dae0">         </tspan><tspan fill="#ef596f" font-weight="bold">HIGH    </tspan><tspan fill="#d7dae0"> </tspan><tspan fill="#d7dae0" font-weight="bold">DH302</tspan><tspan fill="#d7dae0">  copies config/.env into the image</tspan></text>
+<text x="18" y="326"></text>
+<text x="18" y="345"><tspan fill="#d7dae0">  </tspan><tspan fill="#d7dae0" fill-opacity="0.55">  16 |</tspan><tspan fill="#d7dae0"> RUN curl -fsSL https://get.example.com/install.sh | bash</tspan></text>
+<text x="18" y="364"><tspan fill="#d7dae0">         </tspan><tspan fill="#ef596f" font-weight="bold">HIGH    </tspan><tspan fill="#d7dae0"> </tspan><tspan fill="#d7dae0" font-weight="bold">DH204</tspan><tspan fill="#d7dae0">  pipes curl output straight into bash</tspan></text>
+<text x="18" y="383"></text>
+<text x="18" y="402"><tspan fill="#d7dae0">  </tspan><tspan fill="#d7dae0" fill-opacity="0.55">  17 |</tspan><tspan fill="#d7dae0"> RUN curl -k https://internal.example.com/ca.crt -o /tmp/ca.crt</tspan></text>
+<text x="18" y="421"><tspan fill="#d7dae0">         </tspan><tspan fill="#ef596f" font-weight="bold">HIGH    </tspan><tspan fill="#d7dae0"> </tspan><tspan fill="#d7dae0" font-weight="bold">DH205</tspan><tspan fill="#d7dae0">  curl -k/--insecure disables TLS verification</tspan></text>
+<text x="18" y="440"></text>
+<text x="18" y="459"><tspan fill="#d7dae0">  </tspan><tspan fill="#d7dae0" fill-opacity="0.55">  18 |</tspan><tspan fill="#d7dae0"> RUN git clone https://deploy:hunter2@git.example.com/acme/plugins.git /opt/plugins</tspan></text>
+<text x="18" y="478"><tspan fill="#d7dae0">         </tspan><tspan fill="#d55fde" font-weight="bold">CRITICAL</tspan><tspan fill="#d7dae0"> </tspan><tspan fill="#d7dae0" font-weight="bold">DH303</tspan><tspan fill="#d7dae0">  hard-coded password in URL (https://deploy:****@)</tspan></text>
+<text x="18" y="497"></text>
+<text x="18" y="516"><tspan fill="#d7dae0">  7 findings: </tspan><tspan fill="#d55fde" font-weight="bold">2 critical</tspan><tspan fill="#d7dae0">, </tspan><tspan fill="#ef596f" font-weight="bold">5 high</tspan><tspan fill="#d7dae0"> - 1 auto-fixable, run `docker-hardener fix`</tspan></text>
+<text x="18" y="535"><tspan fill="#d7dae0">  </tspan><tspan fill="#ef596f" font-weight="bold">Hardening score: 5/100 (F)</tspan></text>
+</g>
+</svg>
