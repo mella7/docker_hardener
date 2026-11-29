@@ -226,6 +226,14 @@ func appendCommand(original string, escape byte, cmd string) string {
 	if indent == "" {
 		indent = "    "
 	}
+	// Follow the file's style: "foo && \" (operator at the end of the
+	// line) or "\n    && foo" (operator at the start).
+	for _, l := range lines[:len(lines)-1] {
+		t := strings.TrimRight(strings.TrimSuffix(strings.TrimRight(l, " \t"), string(escape)), " \t")
+		if strings.HasSuffix(t, "&&") {
+			return original + " && " + string(escape) + "\n" + indent + cmd
+		}
+	}
 	return original + " " + string(escape) + "\n" + indent + "&& " + cmd
 }
 

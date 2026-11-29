@@ -58,10 +58,12 @@ jobs:
           sarif_file: docker-hardener.sarif
           category: docker-hardener
 
-      - name: The insecure example has to fail
+      - name: The examples score what the README says
         run: |
-          if go run ./cmd/docker-hardener lint examples/insecure.Dockerfile >/dev/null; then
-            echo "expected findings in examples/insecure.Dockerfile"; exit 1
+          go build -o /tmp/docker-hardener ./cmd/docker-hardener
+          /tmp/docker-hardener lint examples/hardened/Dockerfile --fail-on low
+          if /tmp/docker-hardener lint examples/insecure/Dockerfile >/dev/null; then
+            echo "expected findings in examples/insecure/Dockerfile"; exit 1
           fi
 
       - name: Build the image and run it against this repo

@@ -24,7 +24,7 @@ type FileResult struct {
 }
 
 // Formats lists the supported output formats.
-var Formats = []string{"text", "json", "sarif", "github"}
+var Formats = []string{"text", "json", "sarif", "github", "markdown"}
 
 // Write renders results in the given format.
 func Write(w io.Writer, format string, results []FileResult, color bool, version string) error {
@@ -37,6 +37,8 @@ func Write(w io.Writer, format string, results []FileResult, color bool, version
 		return SARIF(w, results, version)
 	case "github":
 		return GitHub(w, results)
+	case "markdown", "md":
+		return Markdown(w, results)
 	}
 	return fmt.Errorf("unknown format %q (use %s)", format, strings.Join(Formats, ", "))
 }

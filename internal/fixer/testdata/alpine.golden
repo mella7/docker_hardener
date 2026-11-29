@@ -1,0 +1,10 @@
+FROM alpine:3.20
+RUN apk --update add --no-cache curl jq \
+ && apk add --no-cache bash
+COPY entrypoint.sh /entrypoint.sh
+
+# docker-hardener: run as an unprivileged user (DH101)
+RUN addgroup -S -g 10001 app \
+    && adduser -S -D -H -u 10001 -G app -s /sbin/nologin app
+USER app
+ENTRYPOINT ["/entrypoint.sh"]

@@ -7,6 +7,6 @@ RUN npm ci --omit=dev
 COPY . .
 RUN wget -qO- https://example.com/version.txt | tee VERSION
 
-# Drop root: run as an unprivileged user
+# docker-hardener: run as an unprivileged user (DH101)
 USER node
 CMD ["node", "server.js"]

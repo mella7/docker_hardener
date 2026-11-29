@@ -17,6 +17,8 @@ func FuzzLintAndFix(f *testing.F) {
 		"ARG B=x\nFROM ${B:-y}\nUSER root\nENV TOKEN=$T\n",
 		"FROM scratch\nCOPY [\"a\", \"b\"]\nHEALTHCHECK NONE\n",
 		"FROM x\nRUN \\\n",
+		"FROM debian:12\nRUN useradd -ms /bin/bash dev\nCMD java -jar app.jar\n",
+		"FROM debian:12\nRUN apt-get update && \\\n    apt-get install -y x\nENTRYPOINT ./run.sh\n",
 	} {
 		f.Add(seed)
 	}

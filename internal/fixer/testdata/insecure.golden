@@ -1,0 +1,27 @@
+# A typical "it works on my machine" Dockerfile for a small Flask API.
+# Every line here is something I have seen in real repositories.
+FROM python:latest
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+ENV DB_PASSWORD=supersecret123
+ARG GITHUB_TOKEN
+
+COPY requirements.txt /app/requirements.txt
+COPY . /app
+WORKDIR /app
+
+RUN apt-get update
+RUN apt-get install --no-install-recommends -y curl git openssh-server && rm -rf /var/lib/apt/lists/*
+RUN sudo pip install --no-cache-dir -r requirements.txt
+RUN curl -fsSL https://get.example.com/install.sh | bash
+RUN curl -k https://internal.example.com/ca.crt -o /tmp/ca.crt
+RUN git clone https://deploy:hunter2@git.example.com/acme/plugins.git /opt/plugins
+RUN chmod -R 777 /app
+
+# docker-hardener: run as an unprivileged user (DH101)
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+USER app
+
+EXPOSE 22 8000
+CMD ["python", "app.py"]
