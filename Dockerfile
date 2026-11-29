@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # docker-hardener's own image. It passes its own lint with --fail-on low.
 
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
